@@ -10,10 +10,123 @@ from .common import AppError, Config, normalized
 
 RULE_NAMES = {"D1": "웃음 증가", "D2": "채팅 급증", "D3": "집단 반복",
               "D4": "감정 반응", "D5": "참여자 급증"}
+EMOTION_LABELS = {"surprise": "놀람", "sadness": "아쉬움"}
 EMOTIONS = {
     "surprise": re.compile(r"(?<![가-힣])(와|헐|대박|미쳤다)(?![가-힣])|ㄷ{2,}"),
     "sadness": re.compile(r"아깝다|아쉽다|ㅠ{2,}|ㅜ{2,}"),
 }
+_EMOTE_TOKEN = re.compile(r"\{:([^:{}\s]+):\}")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
+
+
+def _clean_phrase(text, limit=20):
+    text = _CONTROL.sub(" ", str(text or "")).strip()
+    def _collapse_emotes(match):
+        name = match.group(1)
+        return f":{name}:"
+    text = _EMOTE_TOKEN.sub(_collapse_emotes, text)
+    # Collapse runs of the same emote token (:foo::foo::foo: -> :foo:×3)
+    text = re.sub(r"(:[^:\s]+:)(\1+)", lambda m: f"{m.group(1)}×{1 + len(m.group(2)) // len(m.group(1))}", text)
+    if len(text) > limit:
+        text = text[:limit - 1] + "…"
+    return text
+
+
+def explain_marker(signals, peak_stats, baseline_ready=True, viewer_baseline=None, windows=None):
+    """Build a human-readable collection reason summary and structured details.
+
+    When `windows` is provided, each signal reads statistics from the strongest
+    window in which that specific signal actually fired (not only the single
+    overall peak window).
+    """
+    signals = list(signals or ())
+    peak_stats = peak_stats or {}
+    windows = [w for w in (windows or ()) if isinstance(w, dict)]
+    parts = []
+    details = []
+
+    def _window_for(code, key_fn):
+        matching = [w for w in windows if code in (w.get("signals") or ())]
+        if not matching:
+            return None
+        return max(matching, key=key_fn)
+
+    if "D2" in signals:
+        w = _window_for("D2", lambda x: (x.get("ratio") or 0, x.get("n") or 0))
+        src = w if w is not None else peak_stats
+        ratio = src.get("ratio")
+        n = src.get("n")
+        bn = src.get("baseline_n")
+        z = src.get("z")
+        if ratio is not None and bn is not None:
+            z_txt = f" · z={z:.1f}" if z is not None else ""
+            text = f"채팅 급증 ({ratio:.1f}배 · {n}건/기준 {bn:g}건{z_txt})"
+        else:
+            text = f"채팅 급증 ({n}건)"
+        parts.append(text)
+        details.append({"code": "D2", "label": "채팅 급증", "n": n, "baseline_n": bn, "ratio": ratio, "z": z})
+
+    if "D5" in signals:
+        w = _window_for("D5", lambda x: ((x.get("u") or 0) / max(x.get("baseline_u") or 3, 3), x.get("u") or 0))
+        src = w if w is not None else peak_stats
+        u = src.get("u")
+        bu = src.get("baseline_u")
+        if u is not None and bu is not None:
+            mult = u / max(bu, 3)
+            text = f"참여자 급증 ({mult:.1f}배 · {u}명/기준 {bu:g}명)"
+        else:
+            text = f"참여자 급증 ({u}명)"
+        parts.append(text)
+        details.append({"code": "D5", "label": "참여자 급증", "u": u, "baseline_u": bu})
+
+    if "D1" in signals:
+        w = _window_for("D1", lambda x: ((x.get("reaction_ratios") or {}).get("D1") or 0))
+        r_val = ((w.get("reaction_ratios") or {}).get("D1") if w else (peak_stats.get("reaction_ratios") or {}).get("D1"))
+        pct = round((r_val or 0) * 100)
+        text = f"웃음 증가 (작성자 {pct}%)" if pct else "웃음 증가"
+        parts.append(text)
+        details.append({"code": "D1", "label": "웃음 증가", "ratio": r_val})
+
+    def _ratio_for(code):
+        w = _window_for(code, lambda x: ((x.get("reaction_ratios") or {}).get(code) or 0))
+        if w is not None:
+            return (w.get("reaction_ratios") or {}).get(code) or 0
+        return (peak_stats.get("reaction_ratios") or {}).get(code) or 0
+
+    d3_keys = sorted((k for k in signals if k.startswith("D3:")),
+                     key=lambda k: (-_ratio_for(k), k))
+    if d3_keys:
+        shown = [f"'{_clean_phrase(k[3:])}'" for k in d3_keys[:3]]
+        top_ratio = max(_ratio_for(k) for k in d3_keys)
+        top_pct = round(top_ratio * 100)
+        pct_txt = f" · 최대 {top_pct}%" if top_pct else ""
+        text = f"집단 반복 ({', '.join(shown)}{pct_txt})"
+        parts.append(text)
+        details.append({
+            "code": "D3", "label": "집단 반복",
+            "phrases": [_clean_phrase(k[3:]) for k in d3_keys[:3]],
+            "top_ratio": top_ratio,
+        })
+
+    for key in sorted(k for k in signals if k.startswith("D4:")):
+        emo = key.split(":", 1)[1]
+        label = EMOTION_LABELS.get(emo, emo)
+        r_val = _ratio_for(key)
+        pct = round(r_val * 100)
+        text = f"감정 반응·{label} ({pct}%)" if pct else f"감정 반응·{label}"
+        parts.append(text)
+        details.append({"code": key, "label": f"감정 반응·{label}", "ratio": r_val})
+
+    if viewer_baseline and viewer_baseline.get("mode") == "viewer_adaptive":
+        ref = round(viewer_baseline.get("reference") or 0)
+        parts.append(f"시청자 보정(기준 {ref}명)")
+        details.append({"code": "VIEWER", "label": "시청자 보정", "reference": ref})
+    if not baseline_ready:
+        parts.append("기준 학습 중 임시 후보")
+        details.append({"code": "WARMUP", "label": "기준 학습 중 임시 후보"})
+
+    summary = " · ".join(parts) if parts else "채팅 반응 후보"
+    return summary, details
 
 
 def reaction_keys(text):
@@ -140,7 +253,7 @@ class WindowRules:
                     evidence.update(current["evidence"][key])
                     reaction_ratios[key] = proportion
         window = {"t": t, "n": current["n"], "u": current["u"], "ratio": ratio, "z": z,
-                  "baseline_n": baseline_n, "baseline_ready": ready,
+                  "baseline_n": baseline_n, "baseline_u": baseline_u, "baseline_ready": ready,
                   "valid": current["valid"], "signals": sorted(signals),
                   "evidence": sorted(evidence), "reaction_ratios": reaction_ratios}
         if viewer:
@@ -176,17 +289,23 @@ class CandidateState:
         clip_end = min(end_ms,end-c.reaction_delay_ms+c.post_roll_ms)
         if clip_end < clip_start:
             raise AppError('INVALID_RANGE','반응 보정값 때문에 추천 구간이 유효하지 않습니다.')
+        peak_stats = {k: peak.get(k) for k in ('n', 'u', 'ratio', 'z', 'baseline_n', 'baseline_u', 'reaction_ratios')}
+        baseline_ready = all(w['baseline_ready'] for w in relevant)
+        viewer_baseline = peak.get('viewer_baseline')
+        reason_summary, reason_details = explain_marker(keys, peak_stats, baseline_ready, viewer_baseline, windows=relevant)
         value = {'id':f'm{self.serial+1:04}','group_id':group['group_id'],
                  'reaction_start_ms':start,'reaction_end_ms':end,
                  'peak_ms':min(end-1,max(start,peak['t']-5000)),
                  'clip_start_ms':clip_start,'clip_end_ms':clip_end,'signals':keys,
                  'reasons':sorted({RULE_NAMES[x.split(':')[0]] for x in keys}),
-                 'peak_stats':{k:peak[k] for k in ('n','u','ratio','z','baseline_n','reaction_ratios')},
-                 'baseline_ready':all(w['baseline_ready'] for w in relevant),
+                 'reason_summary':reason_summary,
+                 'reason_details':reason_details,
+                 'peak_stats':peak_stats,
+                 'baseline_ready':baseline_ready,
                  'evidence_ids':evidence,'review_state':'미검토',
                  'partial_context':partial or end+c.post_roll_ms>end_ms or start-c.reaction_delay_ms-c.pre_roll_ms<0}
         if 'viewer_baseline' in peak:
-            value['viewer_baseline'] = peak['viewer_baseline']
+            value['viewer_baseline'] = viewer_baseline
         return value
 
     def step(self, window, strong, end_ms):

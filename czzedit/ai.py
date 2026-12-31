@@ -1,6 +1,7 @@
 """Opt-in Responses adapter. Credentials and expiring previews stay in memory."""
 import json
 import os
+import re
 import threading
 import time
 import uuid
@@ -28,14 +29,27 @@ def encode(chunk):
     return json.dumps(chunk,ensure_ascii=False,separators=(',',':'))
 
 
-def prepare(store, tid, model, ids=None, start=None, end=None):
+_CTRL_RE = re.compile(r'[\x00-\x1f\x7f]+')
+
+
+def _entry_content(item):
+    raw = item.get('description') or item.get('title') or ''
+    cleaned = ' '.join(_CTRL_RE.sub(' ', str(raw)).split())
+    return cleaned[:300]
+
+
+def prepare(store, tid, model, ids=None, start=None, end=None, comment_context_mode='entry_only'):
+    if comment_context_mode is None:
+        comment_context_mode = 'entry_only'
+    if comment_context_mode not in ('entry_only', 'full_comment'):
+        raise AppError('INPUT', 'comment_context_mode는 entry_only 또는 full_comment여야 합니다.')
     if not isinstance(model,str) or not model.strip() or len(model)>200:
         raise AppError('INPUT','사용 가능한 API 모델 ID를 입력해 주세요.')
     source=records.get(store,tid,'timeline')['body']; candidates=[]
     if ids is not None:
         if not isinstance(ids,list) or not ids or any(not isinstance(i,str) for i in ids):
             raise AppError('INPUT','검토할 후보를 선택해 주세요.')
-        candidates=[i for i in source['items'] if i['id'] in ids and i['source_type'] != 'ai']
+        candidates=[i for i in source['items'] if i['id'] in ids and i['source_type'] in ('rule', 'viewer_comment')]
         if len(candidates)!=len(set(ids)): raise AppError('INPUT','선택한 원본 후보를 찾을 수 없습니다.')
         ranges=[(max(0,i['anchor_ms']-30000) if i['source_type']=='viewer_comment' else i['clip_start_ms'],i['clip_end_ms']) for i in candidates]
     else:
@@ -50,15 +64,37 @@ def prepare(store, tid, model, ids=None, start=None, end=None):
     for a,b in merged:
         for t in range(a,b,600000):
             lo=max(a,t-30000); hi=min(b,t+630000)
-            cs=[dict({k:i[k] for k in ('id','source_type','anchor_ms','title')},statistics=i.get('peak_stats')) for i in candidates if lo<=i['anchor_ms']<hi]
-            refs=[{'ref':'comment:'+i['origin_id'],'time_ms':i['anchor_ms'],'content':i['comment_text']}
-                  for i in candidates if i['source_type']=='viewer_comment' and lo<=i['anchor_ms']<hi]
+            def _numeric_stats(stats):
+                if not isinstance(stats, dict):
+                    return None
+                return {k: stats[k] for k in ('n', 'u', 'ratio', 'z', 'baseline_n', 'baseline_u') if k in stats}
+            cs=[dict({k:i[k] for k in ('id','source_type','anchor_ms','title')},statistics=_numeric_stats(i.get('peak_stats'))) for i in candidates if lo<=i['anchor_ms']<hi]
+            refs=[]
+            seen_comments=set()
+            for i in candidates:
+                if i['source_type']!='viewer_comment' or not (lo<=i['anchor_ms']<hi):
+                    continue
+                if comment_context_mode=='entry_only':
+                    refs.append({'ref':'comment:'+i['origin_id'],'time_ms':i['anchor_ms'],
+                                 'content':_entry_content(i),'context_mode':'entry_only'})
+                else:
+                    parent_key=i.get('comment_id') or i['origin_id']
+                    if parent_key in seen_comments:
+                        continue
+                    seen_comments.add(parent_key)
+                    refs.append({'ref':'comment:'+i['origin_id'],'time_ms':i['anchor_ms'],
+                                 'content':i['comment_text'],'context_mode':'full_comment'})
             rows=store.db.execute('SELECT event_id,time_ms,author_key,content FROM events WHERE session_id=? AND seq<=? AND time_ms>=? AND time_ms<? ORDER BY time_ms,seq',
                                  (source['session_id'],source['max_seq'],lo,hi))
             base={'start_ms':lo,'end_ms':hi,'candidates':cs,'evidence':refs}
             # UTF-8 byte count is a conservative token estimate; reserve room for schema/instructions.
-            if len(encode(base).encode())>9500:
-                omitted.append({'start_ms':lo,'end_ms':hi,'reason':'comment_input_too_large'}); continue
+            base_bytes=len(encode(base).encode())
+            if base_bytes>9500:
+                omitted.append({
+                    'start_ms':lo,'end_ms':hi,'reason':'comment_input_too_large',
+                    'byte_size':base_bytes,'limit_bytes':9500,
+                    'hint':"comment_context_mode='entry_only'로 전환하거나 선택 후보/구간을 줄여 주세요.",
+                }); continue
             chunk=json.loads(encode(base))
             for row in rows:
                 evidence={'ref':'chat:'+row['event_id'],'time_ms':row['time_ms'],
@@ -75,9 +111,13 @@ def prepare(store, tid, model, ids=None, start=None, end=None):
             if chunk['evidence']: chunks.append(chunk)
     omitted.extend({'start_ms':c['start_ms'],'end_ms':c['end_ms'],'reason':'request_budget'} for c in chunks[20:])
     chunks=chunks[:20]
-    if not chunks: raise AppError('NO_INPUT','선택 범위에 보낼 근거 자료가 없습니다.')
+    if not chunks:
+        err=AppError('NO_INPUT','선택 범위에 보낼 근거 자료가 없습니다.')
+        err.omitted=omitted
+        raise err
     body={'timeline_id':tid,'session_id':source['session_id'],'source_state':source['source_state'],
-          'model':model.strip(),'prompt_version':1,'prompt':PROMPT,'ranges':merged,'chunks':chunks,'omitted':omitted,
+          'model':model.strip(),'prompt_version':1,'comment_context_mode':comment_context_mode,
+          'prompt':PROMPT,'ranges':merged,'chunks':chunks,'omitted':omitted,
           'request_count':len(chunks),'planned_input_token_estimate':sum(len(encode(c).encode())+2000 for c in chunks),
           'input_token_upper_estimate':240000,
           'output_token_limit':40000,'request_attempt_limit':20,'estimate_note':'UTF-8 바이트 기반 보수적 추정이며 모델별 실제 토큰 수와 다릅니다.'}
@@ -151,7 +191,9 @@ class Jobs:
 
     def preview(self,data):
         with Store(self.root) as store:
-            body=prepare(store,data.get('timeline_id'),data.get('model'),data.get('candidate_ids'),data.get('start_ms'),data.get('end_ms'))
+            body=prepare(store,data.get('timeline_id'),data.get('model'),data.get('candidate_ids'),
+                         data.get('start_ms'),data.get('end_ms'),
+                         comment_context_mode=data.get('comment_context_mode'))
         pid=uuid.uuid4().hex
         with self.lock:
             self.previews={k:v for k,v in self.previews.items() if v['expires_at']>time.time()}

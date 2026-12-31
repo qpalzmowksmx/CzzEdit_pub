@@ -6,7 +6,7 @@ import io
 import json
 from pathlib import Path
 
-from .common import atomic_text, escaped, json_text, stamp
+from .common import atomic_text, csv_safe, escaped, json_text, stamp
 
 
 def chat_line(event):
@@ -55,11 +55,6 @@ def export_chat(store, sid):
     return directory
 
 
-def csv_safe(value):
-    text = str(value)
-    return "'" + text if text.lstrip().startswith(("=", "+", "-", "@")) else text
-
-
 def export_run(store, rid):
     run = store.run(rid)
     session = store.session(run["session_id"])
@@ -92,11 +87,13 @@ def export_run(store, rid):
     writer = csv.writer(output)
     writer.writerow(["id", "time_basis", "start", "peak", "end", "clip_start", "clip_end",
                      "reasons", "N", "U", "ratio", "baseline_ready", "partial_context",
-                     "review_state", "evidence_ids"])
+                     "review_state", "evidence_ids", "reason_summary"])
     for marker in markers:
         peak = marker["peak_stats"]
+        summary = marker.get("reason_summary") or ", ".join(marker["reasons"])
         text.append(f'{marker["id"]} [{stamp(marker["clip_start_ms"])} ~ {stamp(marker["clip_end_ms"])}]\n'
                     f'  이유: {", ".join(marker["reasons"])}\n'
+                    f'  수집 사유: {escaped(summary)}\n'
                     f'  반응: {stamp(marker["reaction_start_ms"])} ~ {stamp(marker["reaction_end_ms"])}'
                     f' / 정점: {stamp(marker["peak_ms"])}\n'
                     f'  정점 유효 채팅 {peak["n"]}건 / 작성자 {peak["u"]}명'
@@ -109,10 +106,11 @@ def export_run(store, rid):
             stamp(marker["clip_start_ms"]), stamp(marker["clip_end_ms"]),
             ", ".join(marker["reasons"]), peak["n"], peak["u"], peak["ratio"],
             marker["baseline_ready"], marker["partial_context"], marker["review_state"],
-            " ".join(marker["evidence_ids"])]])
+            " ".join(marker["evidence_ids"]), summary]])
         evidence = set(marker["evidence_ids"])
         context = [e for e in events if marker["clip_start_ms"] <= e["time_ms"] < marker["clip_end_ms"]]
         atomic_text(directory / "markers" / (marker["id"] + ".txt"),
+                    f"# 수집 사유: {escaped(summary)}\n"
                     "# * = 판정 근거에 포함된 채팅. 나머지는 앞뒤 문맥입니다.\n"
                     + "".join(("* " if e["event_id"] in evidence else "  ") + chat_line(e) for e in context))
     atomic_text(directory / "timeline.txt", "".join(text))

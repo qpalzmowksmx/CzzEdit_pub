@@ -60,7 +60,7 @@ class LiveJobs:
                         if body['state'] not in TERMINAL:
                             raise AppError('LIVE_BUSY','이미 수집 중인 기록입니다.')
                         config=Config(**body['config'])
-                        body.update(state='starting',error=None,closed_reason=None)
+                        body.update(state='starting',error=None,closed_reason=None,ended_at_ms=None)
                         body['config']=config.to_dict()
                         storage.save(store,body)
                     else:

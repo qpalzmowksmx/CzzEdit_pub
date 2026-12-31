@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -15,8 +16,32 @@ from .service import capture, demo, reanalyze
 from .store import Store, WorkspaceLock
 from .review import marker_context, vod_url, playback_chats
 from .playback import playback_source
-from . import records, timeline, comments, ai, viewers, live_store, history
+from . import records, timeline, comments, ai, viewers, live_store, history, editor, editor_store
 from .live_service import LiveJobs
+from .editor_export import EditorExportJobs
+
+
+_EDITOR_UUID = re.compile(r'[0-9a-f]{32}\Z')
+_EDITOR_EXPORT_FILES = {'edit-sheet.csv', 'manifest.json'}
+_EDITOR_ERROR_STATUS = {
+    'INPUT': 400, 'TIME_RANGE': 400, 'BASIS': 400, 'SOURCE': 400, 'REVIEW': 400,
+    'NOT_FOUND': 404, 'VERSION': 409, 'OP_REUSED': 409, 'OPEN_RANGE': 409,
+    'ORDER': 409, 'EXPORT_STALE': 409, 'EDITOR_BUSY': 503, 'STORAGE': 500,
+}
+
+
+def _web_dir() -> Path:
+    env = os.environ.get("CZZEDIT_WEB_DIR")
+    if env:
+        candidate = Path(env)
+        if (candidate / "ui.html").is_file():
+            return candidate
+    pkg = Path(__file__).resolve().parent
+    if len(pkg.parents) >= 3:
+        shared = pkg.parents[2] / "shared" / "web"
+        if (shared / "ui.html").is_file():
+            return shared
+    return pkg
 
 
 class Jobs:
@@ -113,11 +138,15 @@ def make_server(root: Path, port=8765):
         ai_jobs = ai.Jobs(root)
         monitor_jobs = viewers.MonitorJobs(root)
         live_jobs = LiveJobs(root)
+        editor_lock = threading.Lock()
+        editor_exports = EditorExportJobs(root, lock=editor_lock)
     except BaseException:
         owner.__exit__(None,None,None)
         raise
     token = secrets.token_hex(32)
-    html_path = Path(__file__).parent / "ui.html"
+    boot_id = secrets.token_hex(16)
+    web_dir = _web_dir()
+    html_path = web_dir / "ui.html"
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -158,6 +187,102 @@ def make_server(root: Path, port=8765):
             except (BrokenPipeError, ConnectionResetError):
                 pass
 
+        def editor_failure(self, error):
+            if isinstance(error, AppError):
+                code = error.code
+                message = str(error)
+                if code == 'STORAGE' and any(
+                        word in message.lower() for word in ('locked', 'busy')):
+                    code, status = 'EDITOR_BUSY', 503
+                else:
+                    status = _EDITOR_ERROR_STATUS.get(code, 400)
+            elif isinstance(error, sqlite3.Error) and any(
+                    word in str(error).lower() for word in ('locked', 'busy')):
+                code, status, message = 'EDITOR_BUSY', 503, '편집 저장소가 사용 중입니다.'
+            elif isinstance(error, (OSError, sqlite3.Error)):
+                code, status, message = 'STORAGE', 500, '편집 저장소에 접근하지 못했습니다.'
+            else:
+                code, status, message = 'INPUT', 400, '입력 값을 확인해 주세요.'
+            self.reply(status, {'code': code, 'error': message})
+
+        def editor_number(self, query, name, default=None, upper=10**15):
+            if name not in query:
+                return default
+            try:
+                value = int(query.get(name, [default])[0])
+            except (TypeError, ValueError):
+                raise AppError('INPUT', '조회 위치가 잘못되었습니다.') from None
+            if value < 0 or value > upper:
+                raise AppError('INPUT', '조회 범위를 확인하세요.')
+            return value
+
+        def _ensure_visible(self, store, scope_name, sid):
+            if sid and sid in history.hidden(store, scope_name):
+                raise AppError('NOT_FOUND', '숨긴 작업은 목록을 복원한 뒤 이용할 수 있습니다.')
+
+        def editor_get(self, parsed):
+            try:
+                parts = parsed.path.strip('/').split('/')
+                query = parse_qs(parsed.query)
+                if len(parts) == 4 and parts[2] in ('live', 'vod'):
+                    with editor_store.EditorStore(root) as store:
+                        self._ensure_visible(store, parts[2], parts[3])
+                        result = editor.list_changes(
+                            store, parts[2], parts[3],
+                            after_seq=self.editor_number(query, 'after_seq', 0),
+                            limit=self.editor_number(query, 'limit', 100, 500),
+                            through_seq=self.editor_number(query, 'through_seq'),
+                        )
+                    self.reply(200, result)
+                    return
+                if len(parts) == 4 and parts[2] == 'items':
+                    version = self.editor_number(query, 'version', None, 10**9)
+                    if version is not None and version < 1:
+                        raise AppError('INPUT', '버전이 잘못되었습니다.')
+                    with editor_store.EditorStore(root) as store:
+                        item = editor.get_item(store, parts[3], version=version)
+                        if item.get('live_sid'):
+                            self._ensure_visible(store, 'live', item['live_sid'])
+                        if item.get('vod_sid'):
+                            self._ensure_visible(store, 'vod', item['vod_sid'])
+                        self.reply(200, item)
+                    return
+                if len(parts) == 4 and parts[2] == 'exports':
+                    self.reply(200, editor_exports.status(parts[3]))
+                    return
+                raise AppError('NOT_FOUND', '편집 경로를 찾을 수 없습니다.')
+            except (AppError, OSError, sqlite3.Error, TypeError, ValueError, AttributeError) as error:
+                self.editor_failure(error)
+
+        def editor_post(self, command, data):
+            try:
+                if command == 'editor/items':
+                    with editor_store.EditorStore(root) as store:
+                        if isinstance(data, dict):
+                            if data.get('live_sid'):
+                                self._ensure_visible(store, 'live', data.get('live_sid'))
+                            if data.get('vod_sid'):
+                                self._ensure_visible(store, 'vod', data.get('vod_sid'))
+                            if isinstance(data.get('item_id'), str):
+                                existing = editor_store.latest(store.db, data['item_id'])
+                                if existing:
+                                    if existing.get('live_sid'):
+                                        self._ensure_visible(store, 'live', existing['live_sid'])
+                                    if existing.get('vod_sid'):
+                                        self._ensure_visible(store, 'vod', existing['vod_sid'])
+                        result = editor.apply_command(store, data, path='/api/editor/items')
+                    self.reply(200 if result.get('replayed') else 201, result)
+                    return
+                if command == 'editor/exports/preview':
+                    self.reply(200, editor_exports.preview(data.get('mode'), data.get('group')))
+                    return
+                if command == 'editor/exports':
+                    self.reply(202, editor_exports.start(data.get('op_id'), data.get('preview_id')))
+                    return
+                raise AppError('NOT_FOUND', '편집 요청을 찾을 수 없습니다.')
+            except (AppError, OSError, sqlite3.Error, TypeError, ValueError, AttributeError) as error:
+                self.editor_failure(error)
+
         def download(self, path):
             # Pin the open file and initial length: a LIVE TXT may keep growing.
             # Large recordings must not be loaded into RAM for every download.
@@ -181,13 +306,13 @@ def make_server(root: Path, port=8765):
                 return
             parsed = urlparse(self.path)
             assets = {"/live.js": ("live.js", "text/javascript"), "/v2.js": ("v2.js", "text/javascript"), "/player.js": ("player.js", "text/javascript"),
-                      "/vendor/hls.min.js": ("vendor/hls.min.js", "text/javascript")}
+                      "/editor.js": ("editor.js", "text/javascript"), "/vendor/hls.min.js": ("vendor/hls.min.js", "text/javascript")}
             if parsed.path in assets:
                 name, mime = assets[parsed.path]
-                self.reply(200, (Path(__file__).parent / name).read_bytes(), mime)
+                self.reply(200, (web_dir / name).read_bytes(), mime)
                 return
             if parsed.path == "/":
-                html = html_path.read_text(encoding="utf-8").replace("__TOKEN__", token)
+                html = html_path.read_text(encoding="utf-8").replace("__TOKEN__", token).replace("__BOOT_ID__", boot_id)
                 self.reply(200, html.encode(), "text/html; charset=utf-8")
                 return
             if parsed.path.startswith("/files/"):
@@ -200,6 +325,28 @@ def make_server(root: Path, port=8765):
                 if not path.is_relative_to(directory) or path.suffix not in (".txt", ".json", ".jsonl", ".csv") or not path.is_file():
                     self.reply(404, {"error": "파일을 찾을 수 없습니다."})
                     return
+                relative = path.relative_to(directory)
+                if relative.parts and relative.parts[0] == 'editor':
+                    if len(relative.parts) != 3:
+                        self.reply(404, {"error": "파일을 찾을 수 없습니다."})
+                        return
+                    op_id, filename = relative.parts[1], relative.parts[2]
+                    if not _EDITOR_UUID.fullmatch(op_id) or filename not in _EDITOR_EXPORT_FILES:
+                        self.reply(404, {"error": "파일을 찾을 수 없습니다."})
+                        return
+                    with Store(root) as file_store:
+                        row = file_store.db.execute(
+                            'SELECT body FROM records WHERE id=? AND kind=?',
+                            ('editor-export:' + op_id, 'editor_export'),
+                        ).fetchone()
+                    if row is None:
+                        self.reply(404, {"error": "파일을 찾을 수 없습니다."})
+                        return
+                    export_body = json.loads(row['body'])
+                    if (export_body.get('state') != 'completed'
+                            or filename not in (export_body.get('files') or ())):
+                        self.reply(404, {"error": "파일을 찾을 수 없습니다."})
+                        return
                 try:
                     self.download(path)
                 except OSError:
@@ -210,6 +357,9 @@ def make_server(root: Path, port=8765):
                 return
             store = None
             try:
+                if parsed.path.startswith('/api/editor/'):
+                    self.editor_get(parsed)
+                    return
                 if parsed.path == '/api/live/sessions':
                     store=Store(root); self.reply(200,history.visible(store,live_store.listing(store),'live'))
                 elif parsed.path.startswith('/api/live/sessions/'):
@@ -315,11 +465,17 @@ def make_server(root: Path, port=8765):
                 return
             command = urlparse(self.path).path.removeprefix("/api/")
             try:
+                if command == 'editor' or command.startswith('editor/'):
+                    self.editor_post(command, data)
+                    return
                 if command in ('history/hide','history/restore'):
                     if jobs.snapshot().get('busy') or ai_jobs.active:
                         raise AppError('BUSY','진행 중인 수집·분석을 마친 뒤 목록을 정리해 주세요.')
-                    with WorkspaceLock(root), WorkspaceLock(root,'.live.lock'), Store(root) as store:
-                        result=history.change(store,restore=command.endswith('/restore'))
+                    with editor_lock:
+                        if editor_exports.active:
+                            raise AppError('BUSY','진행 중인 편집 내보내기를 마친 뒤 목록을 정리해 주세요.')
+                        with WorkspaceLock(root), WorkspaceLock(root,'.live.lock'), Store(root) as store:
+                            result=history.change(store,restore=command.endswith('/restore'))
                     self.reply(200,result);return
                 elif command=='live/inspect':
                     self.reply(200,live_jobs.inspect(data.get('url','')));return
@@ -373,7 +529,13 @@ def make_server(root: Path, port=8765):
                     jobs.start(command, data)
                 self.reply(202, {"ok": True})
             except (AppError, TypeError, AttributeError, ValueError) as error:
-                self.reply(400, {"error": str(error) if isinstance(error, AppError) else "입력 값을 확인해 주세요."})
+                if isinstance(error, AppError):
+                    payload = {"error": str(error), "code": error.code}
+                    if getattr(error, "omitted", None):
+                        payload["omitted"] = error.omitted
+                else:
+                    payload = {"error": "입력 값을 확인해 주세요."}
+                self.reply(400, payload)
             except (OSError, sqlite3.Error):
                 self.reply(500, {"error":"저장소에 접근하지 못했습니다."})
 
@@ -397,6 +559,8 @@ def make_server(root: Path, port=8765):
     server.ai_jobs = ai_jobs
     server.monitor_jobs = monitor_jobs
     server.live_jobs = live_jobs
+    server.editor_exports = editor_exports
+    server.editor_lock = editor_lock
     return server
 
 

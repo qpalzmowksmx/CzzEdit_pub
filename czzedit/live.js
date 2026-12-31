@@ -12,9 +12,13 @@
   $('collect-form').addEventListener('focusin',()=>{focus=false;});
   $('sessions').addEventListener('click',()=>{focus=false;});
   function chatRow(e,evidence=new Set()){
+    const rowSid=sid;
     const row=node('div',undefined,'chat-row'+(evidence.has(e.event_id)?' evidence':''));
     row.append(node('span',stamp(e.time_ms)+' '),node('span',e.author_key?.slice(0,8)||'작성자 미상','chat-author'),node('div',e.content));
     if(e.late)row.append(node('small','지연·접속 전 채팅: 확정 후보에는 미반영'));
+    const manual=node('button','내 표시 추가','secondary');manual.type='button';
+    manual.onclick=()=>window.CzzEditor?.addManual?.({kind:'live',sid:rowSid,event_id:e.event_id,anchor_ms:e.time_ms,title:'채팅 '+stamp(e.time_ms),ref:{type:'chat',scope:'live',sid:rowSid,event_id:e.event_id},field:'time'});
+    row.append(manual);
     return row;
   }
   function pick(id){sid=id||null;seq=null;revision=0;selected=null;lastExport=null;candidates.clear();requestVersion++;
@@ -57,8 +61,16 @@
       const before=[...$('live-markers').children].find(el=>candidates.get(el.dataset.id).clip_start_ms>m.clip_start_ms);
       $('live-markers').insertBefore(card,before||null);
     }
+    const rowSid=sid;
     const button=node('button',stamp(m.clip_start_ms)+' — '+stamp(m.clip_end_ms),'marker-title');button.onclick=()=>context(m);
-    card.replaceChildren(button,node('p',m.reasons.join(' · ')),node('small',({generating:'생성 중',waiting_context:'앞뒤 채팅 기다리는 중',confirmed:'확정',partial:'부분 문맥으로 마감'})[m.state]||m.state));
+    card.replaceChildren(button,node('p',m.reasons.join(' · ')));
+    if(m.reason_summary)card.append(node('p','수집 사유: '+m.reason_summary,'muted'));
+    card.append(node('small',({generating:'생성 중',waiting_context:'앞뒤 채팅 기다리는 중',confirmed:'확정',partial:'부분 문맥으로 마감'})[m.state]||m.state));
+    const startManual=node('button','시작 표시 추가','secondary');startManual.type='button';
+    startManual.onclick=()=>window.CzzEditor?.addManual?.({kind:'live',sid:rowSid,candidate_id:m.id,anchor_ms:m.clip_start_ms,title:'자동 시작 '+m.reasons.join(' · '),ref:{type:'live_rule',sid:rowSid,candidate_id:m.id,revision:m.revision,field:'start'},field:'start'});
+    const peakManual=node('button','정점 표시 추가','secondary');peakManual.type='button';
+    peakManual.onclick=()=>window.CzzEditor?.addManual?.({kind:'live',sid:rowSid,candidate_id:m.id,anchor_ms:m.peak_ms,title:'자동 정점 '+m.reasons.join(' · '),ref:{type:'live_rule',sid:rowSid,candidate_id:m.id,revision:m.revision,field:'peak'},field:'peak'});
+    const actions=node('div',undefined,'links');actions.append(startManual,peakManual);card.append(actions);
     if(m.baseline_ready===false)card.append(node('small',' · 기준 학습 중'));
     card.classList.toggle('selected',m.id===selected);
   }
@@ -69,7 +81,7 @@
     const signature=body.id+':'+id;if(signature===lastExport)return;lastExport=signature;
     $('live-downloads').replaceChildren(link('수신 중 채팅 TXT','live/'+body.id+'/chat.received.txt'));
     if(id){const prefix='live/'+body.id+'/checkpoints/'+id+'/';
-      $('live-downloads').append(link('시간순 채팅 TXT',prefix+'chat.txt'),link('편집점 TXT',prefix+'timeline.txt'),link('편집점 CSV',prefix+'timeline.csv'),link('수집 상태',prefix+'analysis-manifest.json'));
+      $('live-downloads').append(link('시간순 채팅 TXT',prefix+'chat.txt'),link('편집점 TXT',prefix+'timeline.txt'),link('편집점 CSV',prefix+'timeline.csv'),link('수동 표시 JSON',prefix+'manual.json'),link('수집 상태',prefix+'analysis-manifest.json'));
     }
   }
   async function refresh(){
@@ -82,10 +94,12 @@
         for(const s of list){const o=node('option',s.title+' · '+(states[s.state]||s.state));o.value=s.id;options.push(o);}
         $('live-sessions').replaceChildren(...options);$('live-sessions').value=sid||'';
       }
+      window.CzzEditor?.syncLiveSessions?.(list,null);
       if(!sid&&list.length){pick(list[0].id);focus=false;$('live-sessions').value=sid;}
       if(!sid)return;
       const own=sid;
       const b=await api(endpoint(''));if(own!==sid)return;
+      window.CzzEditor?.syncLiveSessions?.(list,b);
       $('live-status').textContent=b.title+' · '+(states[b.state]||b.state)+' · 채팅 '+b.event_count.toLocaleString()+'건';
       $('live-note').textContent=(b.time_basis==='broadcast_elapsed'?'방송 시작 후 ':'수집 시작 후 ')+stamp(b.watermark_ms)+' · '+(b.generation>1?'연결 복구 '+(b.generation-1)+'회 · ':'')+'시청자 '+(b.viewer_count??'자료 없음')+' · 보정 '+({active:'적용 중',warming_up:'학습 중',missing:'자료 부족'})[b.viewer_status]+(b.gaps.length?' · 미관측/끊김 구간 '+b.gaps.length+'개':'');
       $('live-stop').hidden=terminal.has(b.state);$('live-resume').hidden=!terminal.has(b.state);

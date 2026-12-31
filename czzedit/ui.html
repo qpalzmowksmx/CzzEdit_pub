@@ -26,6 +26,7 @@ progress{width:100%;height:9px;accent-color:var(--green)}.error{color:#ffbca9;wh
 .marker.selected{border-left:3px solid var(--green);padding-left:12px}.marker-title{font-size:17px;padding:0;background:none;color:var(--green);text-align:left;text-decoration:underline}
 #chat-panel{border:1px solid var(--green);border-radius:12px;padding:16px;margin:18px 0;scroll-margin-top:16px}
 #chat-list{max-height:420px;overflow:auto;margin:12px 0}.chat-row{padding:9px;border-bottom:1px solid var(--line);overflow-wrap:anywhere;white-space:pre-wrap;font-size:13px}.chat-row.evidence{background:#263e2d;border-left:3px solid var(--green)}.chat-row a{color:var(--green);margin-right:8px}.chat-author{color:var(--muted);font-size:11px}
+.evidence-box{max-height:260px;overflow:auto;margin:8px 0;padding:8px 10px;border:1px solid #355240;border-radius:8px;background:#0e1712}.evidence-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-size:12px;color:var(--green)}.evidence-row{padding:5px 4px;border-bottom:1px solid #1e3026;font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere}.evidence-row.is-ev{border-left:2px solid var(--green);padding-left:8px}
 [hidden]{display:none!important}@media(max-width:800px){.grid{grid-template-columns:1fr}main{padding:22px 16px}.card{padding:18px}header{align-items:start;gap:10px}}
 .watch-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(240px,1fr);gap:18px}.watch-grid>*{min-width:0}
 #vod{width:100%;aspect-ratio:16/9;background:#000;border-radius:10px}#player-status{font-size:13px}
@@ -34,6 +35,42 @@ progress{width:100%;height:9px;accent-color:var(--green)}.error{color:#ffbca9;wh
 #chat-list{height:380px;max-height:50vh;overscroll-behavior:contain;position:relative}.watch-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .watch-tools label{margin:0}select{background:var(--card);color:var(--text);padding:6px;border:1px solid var(--line)}
 @media(max-width:1100px){.grid{grid-template-columns:1fr}}@media(max-width:650px){.watch-grid{grid-template-columns:1fr}}
+#editor-panel{border:1px solid #3f5d4d}
+.ed-header,.ed-row,.ed-pills,.ed-inline{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ed-header{justify-content:space-between;margin-bottom:10px}.ed-header h2{margin:0}
+.ed-capture{background:#121b17;border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px}
+.ed-capture label{margin:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
+.ed-capture select,.ed-capture input[type=text],#editor-panel select,#editor-panel input[type=text],#editor-panel input[type=number],#editor-panel input[type=url],#editor-panel input[type=date],#editor-panel textarea{background:#0f1714;color:var(--text);border:1px solid #506b5c;border-radius:7px;padding:7px 9px;font:inherit;max-width:100%;min-width:0}
+#editor-panel textarea{width:100%;min-height:60px}#editor-panel button{padding:7px 12px;font-size:13px}#editor-panel button.danger{background:transparent;color:#ffbca9;border:1px solid #8a4b41}
+.ed-pill{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:99px;padding:2px 9px;font-size:12px;color:var(--muted);background:#16221d}
+.ed-pill.ok{color:var(--green);border-color:#3f6c50}.ed-pill.warn{color:#ffd580;border-color:#7a6230}.ed-pill.bad{color:#ffbca9;border-color:#8a4b41}
+.ed-status{min-height:1.4em;font-size:13px;padding:6px 10px;border-radius:8px;background:#101915;border:1px solid var(--line);margin:0;overflow-wrap:anywhere}
+.ed-status.ok{border-color:#3f6c50;color:#c9f3d6}.ed-status.warn{border-color:#7a6230;color:#ffe2a8}.ed-status.bad{border-color:#8a4b41;color:#ffbca9}
+.ed-recent{display:grid;gap:6px}.ed-recent-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#14201b;border:1px solid #2b3f35;border-radius:8px;padding:6px 10px;font-size:13px}
+.ed-queue{border:1px solid #7a6230;border-radius:10px;padding:10px;background:#201b11;display:grid;gap:6px}
+.ed-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px;margin-top:14px}.ed-split>*{min-width:0}
+.ed-box{background:#131c18;border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px}
+.ed-list{max-height:360px;overflow:auto;display:grid;gap:8px}
+.ed-item{border:1px solid #2f443a;border-radius:9px;padding:9px;background:#17221d;display:grid;gap:6px;overflow-wrap:anywhere}
+.ed-item.selected{border-color:var(--green)}
+.ed-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.ed-grid label{margin:0;display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.ed-memos{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.ed-memo-local{border:1px dashed #7a6230;border-radius:8px;padding:8px;background:#1a1912}.ed-memo-share{border:1px solid #3f6c50;border-radius:8px;padding:8px;background:#122018}
+.ed-memo-local label,.ed-memo-share label{margin:0;display:grid;gap:4px;font-size:12px}
+.ed-ref-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid #2f443a;border-radius:8px;padding:6px 8px;font-size:12px}
+.ed-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;max-width:100%}
+.ed-table{border-collapse:collapse;font-size:12px;min-width:100%}.ed-table th,.ed-table td{border:1px solid #2b3f35;padding:5px 7px;text-align:left;white-space:nowrap}
+.ed-table th{background:#182620;color:var(--green)}
+.ed-conflict{border:1px solid #8a4b41;border-radius:10px;padding:10px;background:#211514;display:grid;gap:8px}
+.ed-small{font-size:12px;color:var(--muted);margin:0}
+.ed-tabbar{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}.ed-tabbar button[aria-selected=true]{background:var(--green);color:#0c2715;border-color:var(--green)}
+.ed-export{grid-template-columns:minmax(0,1fr)}.ed-export .ed-table-wrap{max-height:320px}
+.ed-nle{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px;min-width:0}
+.ed-nle .ed-item{grid-template-columns:minmax(0,1fr)}.ed-nle .ed-grid{grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}
+.ed-nle .ed-row label{flex:1;min-width:min(240px,100%);margin:0;font-size:12px;color:var(--muted)}
+.ed-nle .ed-row input{width:100%}.ed-nle .ed-row{align-items:end}.ed-nle .links{margin:0}
+@media(max-width:900px){.ed-split{grid-template-columns:1fr}}
+@media(max-width:650px){#editor-panel{padding:14px}.ed-capture{padding:10px}}
 </style>
 </head>
 <body>
@@ -96,7 +133,7 @@ progress{width:100%;height:9px;accent-color:var(--green)}.error{color:#ffbca9;wh
 <div class="watch-grid"><div>
 <video id="vod" controls playsinline preload="metadata" aria-label="다시보기 플레이어"></video>
 <p id="player-status" role="status">후보를 선택하면 영상이 연결됩니다.</p>
-<div class="watch-tools"><strong id="play-time">00:00:00</strong><label>배속 <select id="play-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label><button id="refresh-video" class="secondary">재생 연결 새로고침</button></div>
+<div class="watch-tools"><strong id="play-time">00:00:00</strong><label>배속 <select id="play-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label><button id="refresh-video" class="secondary">재생 연결 새로고침</button><button id="close-chat-panel" class="secondary" type="button">영상·패널 닫기</button></div>
 <div id="chat-links" class="links"></div><p id="chat-error" class="error" role="alert"></p>
 </div><div><label><input id="follow-chat" type="checkbox" checked> 재생 시간에 맞춰 채팅 따라가기</label>
 <div id="chat-list" tabindex="0" aria-label="구간 채팅 목록"></div>
@@ -111,8 +148,9 @@ progress{width:100%;height:9px;accent-color:var(--green)}.error{color:#ffbca9;wh
 <script src="/vendor/hls.min.js"></script><script src="/player.js"></script>
 <script>
 const key="__TOKEN__";
+const bootId="__BOOT_ID__";
 const $=id=>document.getElementById(id);
-let latestRun=null, autoRun=null, sessionsCache=[], busy=false, selectedMarker=null, chatVersion=0, nextOffset=null, localError="", serverError="", dismissedServerError="", sessionSignature="", runRequest=0;
+let latestRun=null, autoRun=null, sessionsCache=[], busy=false, selectedMarker=null, chatVersion=0, nextOffset=null, localError="", serverError="", dismissedServerError="", sessionSignature="", runRequest=0, playerSessionId=null;
 let syncRows=[],syncBucket=null,syncRequest=0,syncTruncated=false,lastSyncAttempt=-Infinity,activeChat=null;
 const phases={idle:"준비됨",starting:"준비 중",login:"시청 계정 연결",collecting:"채팅 저장 중",analyzing:"편집점 분석 중",done:"완료",paused:"중단됨",error:"확인이 필요합니다"};
 async function api(path, data){
@@ -131,7 +169,7 @@ function renderError(){$("error").textContent=localError||serverError;$("error-a
 function showError(error){localError=error.message;renderError();}
 $("dismiss-error").onclick=()=>{localError="";dismissedServerError=serverError;serverError="";renderError();};
 $("reload").onclick=()=>location.reload();
-function options(){return {viewer_adaptive:$("viewer-adaptive")?.checked||false,include_comments:$("include-comments")?.checked??true,sensitive:$("sensitive").checked,login:$("login").checked};}
+function options(){return {viewer_adaptive:$("viewer-adaptive")?.checked||false,include_comments:$("include-comments")?.checked??true,sensitive:$("sensitive").checked,login:$("login").checked,performance_mode:$("perf-mode")?.value||"fast"};}
 async function start(command,data){await api(command,data);localError="";serverError="";dismissedServerError="";renderError();await poll();}
 $("collect-form").onsubmit=e=>{e.preventDefault();if($("url").value.includes('/live/')){$("live-url").value=$("url").value;$("live-url").focus();showError(new Error("라이브 URL을 아래 라이브 입력칸으로 옮겼습니다. 실시간 수집 시작을 눌러 주세요."));return;}start("collect",{url:$("url").value,...options()}).catch(showError);};
 $("demo").onclick=()=>start("demo",options()).catch(showError);
@@ -142,13 +180,14 @@ async function changeHistory(restore){
   try{
     const result=await api(restore?"history/restore":"history/hide",{});
     if(!restore){
-      runRequest++;chatVersion++;syncRequest++;latestRun=null;selectedMarker=null;
+      runRequest++;chatVersion++;syncRequest++;latestRun=null;selectedMarker=null;playerSessionId=null;
       player.reset();syncRows=[];syncBucket=null;$("chat-panel").hidden=true;$("chart").hidden=true;
       $("downloads").replaceChildren();$("markers").replaceChildren();
       $("result-title").textContent="편집 후보";$("result-note").textContent="숨긴 작업을 다시 표시하면 기존 결과를 열 수 있습니다.";
       window.CzzV2?.reset();window.CzzLive?.reset();
     }
     $("history-note").textContent=result.changed+"개 작업을 "+(restore?"다시 표시합니다.":"목록에서 숨겼습니다. 채팅·TXT는 그대로 보관됩니다.");
+    window.CzzEditor?.onHistoryChange?.(restore);
     sessionSignature="";await poll();
   }catch(error){$("history-note").textContent=error.message;}
   finally{$("hide-history").disabled=false;$("restore-history").disabled=false;}
@@ -173,7 +212,11 @@ function renderSessions(list){
 }
 async function showRun(id){
   const request=++runRequest;const run=await api("runs/"+id);if(request!==runRequest)return;latestRun=id;
-  selectedMarker=null;chatVersion++;syncRequest++;player.reset();syncRows=[];syncBucket=null;$("chat-panel").hidden=true;
+  selectedMarker=null;chatVersion++;syncRequest++;player.reset();
+  playerSessionId=run.session_id;
+  window.CzzEditor?.syncVodSessions?.(sessionsCache);
+  syncPlayerState(false);
+  syncRows=[];syncBucket=null;$("chat-panel").hidden=true;
   const source=sessionsCache.find(s=>s.id===run.session_id);
   $("result-title").textContent="편집 후보 "+run.markers.length+"개";
   $("result-note").textContent=(source?source.title+" · ":"")+"영상 재생 시간 기준 · 수집 완전성 미확인";
@@ -187,10 +230,26 @@ async function showRun(id){
     title.title="앱 안에서 해당 구간 재생 및 채팅 보기";
     title.onclick=()=>selectMarker(id,m);heading.append(title);card.append(heading);
     card.append(node("p",m.reasons.join(" · ")));
+    if(m.reason_summary)card.append(node("p","수집 사유: "+m.reason_summary,"muted"));
     card.append(node("p","정점 "+stamp(m.peak_ms)+" · 유효 채팅 "+m.peak_stats.n+"건 · 작성자 "+m.peak_stats.u+"명","muted"));
     card.append(node("p",(m.baseline_ready?"기준선 확보":"기준 학습 중인 임시 후보")+(m.partial_context?" · 앞뒤 문맥 부족":""),"muted"));
     const controls=node("div",undefined,"links");const chats=node("button","영상·채팅 보기","secondary");chats.onclick=()=>selectMarker(id,m);
-    controls.append(chats,link("근거 채팅 TXT",prefix+"markers/"+m.id+".txt"));card.append(controls);$("markers").append(card);
+    const evBtn=node("button","근거 채팅 보기","secondary");evBtn.type="button";
+    const evBox=node("div",undefined,"evidence-box");evBox.hidden=true;let evLoaded=false,evOnly=true;
+    const loadEv=async(only)=>{evOnly=only;evBox.replaceChildren(node("p","불러오는 중…","muted"));
+      const data=await api("runs/"+id+"/markers/"+m.id+"?evidence_only="+(only?"1":"0")+"&limit=300");evBox.replaceChildren();
+      const head=node("div",undefined,"evidence-head");
+      head.append(node("span",only?`판정 근거 채팅 ${data.total}건 (전체 ${data.evidence_total}건 중)`:`구간 전체 채팅 ${data.chats.length}/${data.total}건`));
+      const modeBtn=node("button",only?"구간 전체 채팅 보기":"판정 근거만 보기","secondary");modeBtn.type="button";
+      modeBtn.onclick=()=>loadEv(!evOnly).catch(err=>{evBox.replaceChildren(node("p",err.message,"error"));});
+      head.append(modeBtn);evBox.append(head);
+      if(!data.chats.length){evBox.append(node("p","표시할 채팅이 없습니다.","muted"));return;}
+      for(const e of data.chats){const row=node("div",undefined,"evidence-row"+(e.is_evidence?" is-ev":""));
+        const tBtn=node("button",stamp(e.time_ms),"chat-time");tBtn.type="button";tBtn.onclick=async()=>{await selectMarker(id,m);if(window.CzzSeekPlayer)window.CzzSeekPlayer(e.time_ms,run.session_id);};
+        row.append(tBtn,node("span",(e.author_key?e.author_key.slice(0,8):"작성자 미상")+(e.is_evidence?" · 판정 근거":""),"chat-author"),node("div",e.content));
+        evBox.append(row);}evLoaded=true;};
+    evBtn.onclick=async()=>{if(!evBox.hidden){evBox.hidden=true;evBox.replaceChildren();evLoaded=false;evBtn.textContent="근거 채팅 보기";return;}evBox.hidden=false;evBtn.textContent="근거 채팅 닫기";if(!evLoaded)try{await loadEv(true);}catch(err){evBox.replaceChildren(node("p",err.message,"error"));}};
+    controls.append(chats,evBtn);card.append(controls,evBox);$("markers").append(card);
   }
   const canvas=$("chart");canvas.hidden=false;const ctx=canvas.getContext("2d");
   ctx.clearRect(0,0,800,130);const windows=run.windows;const max=windows.reduce((n,w)=>Math.max(n,w.n),1);
@@ -200,12 +259,29 @@ async function showRun(id){
 }
 function sourcePath(rid){return rid.startsWith("timeline:")?"timelines/"+rid.slice(9):"runs/"+rid;}
 function videoLink(label,url){const a=node("a",label,"download");a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a;}
+function syncPlayerState(seeking=false){
+  const video=$("vod");
+  window.CzzEditor?.syncStatus?.({player:{
+    sessionId:player.run?playerSessionId:null,
+    run:player.run||null,
+    ready:Boolean(player.ready&&player.run),
+    seeking:Boolean(seeking||video.seeking),
+    currentTime:Number.isFinite(video.currentTime)?video.currentTime:0,
+    durationMs:Number.isFinite(video.duration)?Math.floor(video.duration*1000):null,
+    video,
+  }});
+}
 const player=new CzzPlayback.VodPlayer($("vod"),window.Hls,rid=>api(sourcePath(rid)+"/playback"),
-  (ms,event)=>{if(!selectedMarker||!selectedMarker.marker.video_url)return;$("play-time").textContent=stamp(ms);syncChats(ms,event==='seeking'||event==='seeked');},
+  (ms,event)=>{syncPlayerState(event==='seeking');if(!selectedMarker||!selectedMarker.marker.video_url)return;$("play-time").textContent=stamp(ms);syncChats(ms,event==='seeking'||event==='seeked');},
   (message,error=false)=>{$("player-status").textContent=message;$("player-status").className=error?"error":"muted";});
+const _origPlayerReset=player.reset.bind(player);
+player.reset=()=>{_origPlayerReset();syncPlayerState(false);};
+for(const evName of ['loadedmetadata','emptied'])$("vod").addEventListener(evName,()=>syncPlayerState(false));
+window.CzzSeekPlayer=(ms,expectedSid)=>{if(!selectedMarker?.marker?.video_url)return false;if(expectedSid&&playerSessionId!==expectedSid)return false;player.seek(Math.max(0,ms)/1000,false);return true;};
 $("play-speed").onchange=()=>{$("vod").defaultPlaybackRate=Number($("play-speed").value);$("vod").playbackRate=Number($("play-speed").value);};
 $("follow-chat").onchange=()=>highlightChats($("vod").currentTime*1000,true);
 $("refresh-video").onclick=()=>{if(selectedMarker)player.open(selectedMarker.rid,player.ready?$("vod").currentTime:player.pending,true);};
+$("close-chat-panel").onclick=()=>{player.reset();selectedMarker=null;syncRows=[];syncBucket=null;activeChat=null;chatVersion++;syncRequest++;$("chat-list").replaceChildren();$("chat-links").replaceChildren();$("chat-error").textContent="";$("more-chats").hidden=true;document.querySelectorAll(".marker.selected").forEach(el=>el.classList.remove("selected"));$("chat-panel").hidden=true;};
 function seekButton(label,ms){const button=node("button",label,"secondary");button.onclick=()=>player.seek(ms/1000);return button;}
 function highlightChats(ms,force=false){
   const index=CzzPlayback.activeIndex(syncRows,ms),current=syncRows[index]?.event_id;
@@ -229,10 +305,17 @@ async function syncChats(ms,force=false){
     const data=await api(sourcePath(selection.rid)+"/chats?time_ms="+Math.max(0,Math.floor(ms)));
     if(request!==syncRequest||selection!==selectedMarker)return;
     syncRows=data.chats;syncTruncated=data.truncated;activeChat=null;
-    const evidence=new Set(selection.marker.evidence_ids);$("chat-list").replaceChildren();
+    const evidence=new Set(selection.marker.evidence_ids||[]);$("chat-list").replaceChildren();
     for(const e of syncRows){const row=node("div",undefined,"chat-row"+(evidence.has(e.event_id)?" evidence":""));
       const time=seekButton(stamp(e.time_ms),e.time_ms);time.className="chat-time";
-      row.append(time,node("span",(e.author_key?e.author_key.slice(0,8):"작성자 미상")+(evidence.has(e.event_id)?" · 판정 근거":""),"chat-author"),node("div",e.content));$("chat-list").append(row);
+      row.append(time,node("span",(e.author_key?e.author_key.slice(0,8):"작성자 미상")+(evidence.has(e.event_id)?" · 판정 근거":""),"chat-author"),node("div",e.content));
+      if(playerSessionId&&e.event_id){
+        const rowSid=playerSessionId,rowEv=e.event_id,rowMs=e.time_ms;
+        const markBtn=node("button","내 표시 추가","secondary");markBtn.type="button";
+        markBtn.onclick=()=>window.CzzEditor?.addManual?.({kind:"vod",sid:rowSid,event_id:rowEv,anchor_ms:rowMs,title:"채팅 "+stamp(rowMs),ref:{type:"chat",scope:"vod",sid:rowSid,event_id:rowEv},field:"time"});
+        row.append(markBtn);
+      }
+      $("chat-list").append(row);
     }
     $("chat-note").textContent="재생 위치 앞뒤 30초의 저장 채팅 · "+syncRows.length+"건"+(data.truncated?" · 혼잡 구간은 현재 위치 가까운 300건 표시":"")+" · 강조된 채팅은 선택 후보의 판정 근거입니다.";
     if(ms>=data.source_end_ms)$("chat-note").textContent="저장된 채팅 범위가 끝났습니다.";
@@ -265,7 +348,14 @@ async function loadChats(version,offset){
     }
     for(const e of data.chats){const row=node("div",undefined,"chat-row"+(e.is_evidence?" evidence":""));
       if(e.video_url)row.append(videoLink(stamp(e.time_ms),e.video_url));else row.append(node("span",stamp(e.time_ms)+" "));
-      row.append(node("span",(e.author_key?e.author_key.slice(0,8):"작성자 미상")+(e.is_evidence?" · 판정 근거":""),"chat-author"),node("div",e.content));$("chat-list").append(row);
+      row.append(node("span",(e.author_key?e.author_key.slice(0,8):"작성자 미상")+(e.is_evidence?" · 판정 근거":""),"chat-author"),node("div",e.content));
+      if(playerSessionId&&e.event_id){
+        const rowSid=playerSessionId,rowEv=e.event_id,rowMs=e.time_ms;
+        const markBtn=node("button","내 표시 추가","secondary");markBtn.type="button";
+        markBtn.onclick=()=>window.CzzEditor?.addManual?.({kind:"vod",sid:rowSid,event_id:rowEv,anchor_ms:rowMs,title:"채팅 "+stamp(rowMs),ref:{type:"chat",scope:"vod",sid:rowSid,event_id:rowEv},field:"time"});
+        row.append(markBtn);
+      }
+      $("chat-list").append(row);
     }
     nextOffset=data.next_offset;$("more-chats").hidden=nextOffset===null;
     $("chat-note").textContent="총 "+data.total.toLocaleString()+"건 중 "+$("chat-list").children.length.toLocaleString()+"건 · 강조된 채팅은 판정 근거입니다.";
@@ -286,14 +376,19 @@ async function poll(){
   $("collect").disabled=busy;$("demo").disabled=busy;
   $("cancel").hidden=!busy;$("login-ready").hidden=status.phase!=="login";
   renderSessions(await api("sessions"));
+  window.CzzEditor?.syncVodSessions?.(sessionsCache);
+  window.CzzEditor?.syncStatus?.(status);
   const visibleResult=sessionsCache.some(s=>s.id===status.session_id);
-  if(visibleResult&&!window.CzzLive?.focused()&&status.phase==="done"&&status.timeline_id&&status.timeline_id!==autoRun&&window.CzzV2){await CzzV2.show(status.timeline_id);autoRun=status.timeline_id;}
-  else if(visibleResult&&!window.CzzLive?.focused()&&status.phase==="done"&&!status.timeline_id&&status.run_id&&status.run_id!==autoRun){await showRun(status.run_id);autoRun=status.run_id;}
+  const editorActive=window.CzzEditor?.isActiveEditing?.()||false;
+  if(visibleResult&&!editorActive&&!window.CzzLive?.focused()&&status.phase==="done"&&status.timeline_id&&status.timeline_id!==autoRun&&window.CzzV2){await CzzV2.show(status.timeline_id);autoRun=status.timeline_id;}
+  else if(visibleResult&&!editorActive&&!window.CzzLive?.focused()&&status.phase==="done"&&!status.timeline_id&&status.run_id&&status.run_id!==autoRun){await showRun(status.run_id);autoRun=status.run_id;}
 }
 async function tick(){try{await poll();}catch(error){showError(error);}finally{setTimeout(tick,2000);}}
 tick();
 </script>
 <script src="/v2.js"></script>
 <script src="/live.js"></script>
+<script src="/nle.js"></script>
+<script src="/editor.js"></script>
 </body>
 </html>

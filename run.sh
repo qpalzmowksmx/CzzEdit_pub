@@ -3,6 +3,17 @@
 set -eu
 CZZ_ROOT=$(CDPATH= cd -P -- "$(dirname -- "$0")" && pwd)
 cd "$CZZ_ROOT"
+case "${1:-}" in
+  --rust|--v05)
+    shift
+    RUST_BIN="$CZZ_ROOT/versions/v0.5-rust/target/release/czzedit-server"
+    if [ ! -x "$RUST_BIN" ]; then
+      printf '%s\n' 'Build the Rust server first: (cd versions/v0.5-rust && cargo build --release --bin czzedit-server)' >&2
+      exit 1
+    fi
+    exec "$RUST_BIN" --workspace "$CZZ_ROOT/.czzedit" --web-dir "$CZZ_ROOT/shared/web" "$@"
+    ;;
+esac
 CZZ_VENV="$CZZ_ROOT/.venv/bin/python"
 if [ ! -x "$CZZ_VENV" ] && [ -f "$CZZ_ROOT/.venv/Scripts/python.exe" ]; then
   CZZ_VENV="$CZZ_ROOT/.venv/Scripts/python.exe"

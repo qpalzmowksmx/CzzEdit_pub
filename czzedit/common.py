@@ -39,6 +39,21 @@ def normalized(text: str) -> str:
     return re.sub(r"(.)\1{2,}", r"\1\1", text)
 
 
+_BIDI_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+
+
+def csv_safe(value) -> str:
+    """Neutralize spreadsheet formulas, leading tabs/CRs, and bidi control chars."""
+    text = "" if value is None else (value if isinstance(value, str) else str(value))
+    text = _BIDI_CONTROL.sub("", text)
+    if text.startswith(("\t", "\r")):
+        return "'" + text
+    stripped = text.lstrip()
+    if stripped and stripped[0] in ("=", "+", "-", "@"):
+        return "'" + text
+    return text
+
+
 def stamp(ms: int) -> str:
     seconds, milli = divmod(max(0, int(ms)), 1000)
     hours, seconds = divmod(seconds, 3600)

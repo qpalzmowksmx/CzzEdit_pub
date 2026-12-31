@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "czzedit"
-version = "0.3.2"
+version = "0.4.0"
 description = "Local CHZZK VOD and LIVE chat capture and editing-candidate detection"
 requires-python = ">=3.10"
 dependencies = ["websocket-client==1.9.0"]
@@ -19,4 +19,4 @@ czzedit = "czzedit.__main__:main"
 packages = ["czzedit"]
 
 [tool.setuptools.package-data]
-czzedit = ["ui.html", "player.js", "v2.js", "live.js", "vendor/*"]
+czzedit = ["ui.html", "player.js", "v2.js", "live.js", "editor.js", "nle.js", "vendor/*"]

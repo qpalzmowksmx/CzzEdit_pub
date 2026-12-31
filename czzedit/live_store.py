@@ -197,6 +197,23 @@ def snapshot_export(root,sid):
         try:
             body=get(store,sid)
             marks=candidates(store,sid)
+            editor_through_seq=store.db.execute('SELECT coalesce(max(seq),0) FROM editor_revisions').fetchone()[0]
+            latest_marks={}
+            for row in store.db.execute(
+                    'SELECT * FROM editor_revisions WHERE live_sid=? AND kind=? AND seq<=? ORDER BY item_id,seq',
+                    (sid,'mark',editor_through_seq)):
+                latest_marks[row['item_id']]=row
+            manual_marks=[]
+            for row in sorted(latest_marks.values(),key=lambda r:(r['item_id'],r['version'])):
+                if row['deleted']:
+                    continue
+                mark_body=json.loads(row['body'])
+                manual_marks.append({
+                    'item_id':row['item_id'],'version':row['version'],
+                    'basis':mark_body.get('basis'),'shape':mark_body.get('shape'),
+                    'anchor_ms':mark_body.get('anchor_ms'),'end_ms':mark_body.get('end_ms'),
+                    'observed':mark_body.get('observed'),
+                })
             maximum,count=store.db.execute('SELECT coalesce(max(seq),0),count(*) FROM live_events WHERE session_id=?',(sid,)).fetchone()
             samples=[dict(e) for e in store.db.execute('SELECT seq,body FROM viewer_samples WHERE monitor_id=? ORDER BY seq',(body.get('viewer_monitor_id',''),))]
             fingerprint=hashlib.sha256()
@@ -212,10 +229,12 @@ def snapshot_export(root,sid):
                 writer=csv.writer(csv_file);writer.writerow(['start','end','reasons','state'])
                 for m in marks:
                     state=m.get('state','confirmed')
-                    txt.write(f"{stamp(m['clip_start_ms'])} ~ {stamp(m['clip_end_ms'])} | {', '.join(m['reasons'])} | {state}\n")
+                    summary=m.get('reason_summary') or ', '.join(m['reasons'])
+                    txt.write(f"{stamp(m['clip_start_ms'])} ~ {stamp(m['clip_end_ms'])} | {', '.join(m['reasons'])} | {state} | 수집 사유: {escaped(summary)}\n")
                     writer.writerow([stamp(m['clip_start_ms']),stamp(m['clip_end_ms']),', '.join(m['reasons']),state])
                     with atomic_output(path/'markers'/f"{m['id']}.txt") as out:
                         out.write(header(body))
+                        out.write(f"# 수집 사유: {escaped(summary)}\n")
                         for e in store.db.execute('SELECT * FROM live_events WHERE session_id=? AND seq<=? AND time_ms>=? AND time_ms<=? ORDER BY time_ms,seq',
                                                   (sid,maximum,m['clip_start_ms'],m['clip_end_ms'])):
                             out.write(line(dict(e)))
@@ -226,6 +245,9 @@ def snapshot_export(root,sid):
                       'late_policy':'retain_raw_exclude_finalized_windows',
                       'viewer_samples':[json.loads(e['body']) for e in samples],'markers':marks}
             store.db.commit()
+            atomic_text(path/'manual.json',json_text({
+                'editor_through_seq':editor_through_seq,'marks':manual_marks,
+            }))
             atomic_text(path/'timeline.json',json_text(marks))
             atomic_text(path/'analysis-manifest.json',json_text(manifest))
             records.update(store,rid,{'state':'completed','manifest':manifest})

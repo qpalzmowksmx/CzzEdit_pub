@@ -40,7 +40,7 @@
         if(this.video.canPlayType('application/vnd.apple.mpegurl')){
           this.video.src=source.url;this.video.load();
         }else if(this.Hls&&this.Hls.isSupported()){
-          const hls=this.hls=new this.Hls({startPosition:this.pending,maxBufferLength:30,backBufferLength:30});
+          const hls=this.hls=new this.Hls({startPosition:this.pending,maxBufferLength:15,maxMaxBufferLength:30,backBufferLength:10});
           hls.on(this.Hls.Events.ERROR,(_,data)=>{
             if(generation!==this.generation||!data.fatal)return;
             hls.stopLoad();this.fail('영상 연결이 끊겼습니다. 재생 연결 새로고침으로 다시 연결해 주세요.');
