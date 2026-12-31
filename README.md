@@ -114,6 +114,13 @@ sh packaging/macos/build_dmg.sh
 # 산출물: dist/CzzEdit-0.5.2-alpha-arm64.dmg
 ```
 
+#### Windows 포터블 빌드 (GitHub Actions 자동 빌드)
+
+- 이 저장소의 [`.github/workflows/windows-build.yml`](.github/workflows/windows-build.yml)이 `windows-latest` 러너에서 Rust 단위 테스트, `czzedit-server.exe` 릴리스 빌드, `/api/health` 라이브 스모크 테스트, 포터블 ZIP 패키징을 자동 수행합니다.
+- **Releases** 또는 **Actions** 탭에서 `CzzEdit-0.5.2-alpha-windows-x64.zip`을 받아 압축을 푼 뒤 `CzzEdit-Rust.cmd`를 더블클릭하면 Microsoft Edge/Chrome 앱 창(없으면 기본 브라우저)이 자동으로 열립니다.
+  - 미서명 알파 바이너리이므로 Windows SmartScreen 경고가 뜨면 **추가 정보 → 실행**을 선택하고, `SHA256SUMS-windows.txt`로 무결성을 확인하세요.
+- 소스에서 직접 빌드하는 경우: `cargo build --manifest-path versions/v0.5-rust/Cargo.toml --release --bin czzedit-server` 실행 후 `run.cmd --rust`로 구동합니다.
+
 ## Android 동반 앱 (APK)
 
 오프라인 상태에서 회차 JSON을 열어 재생 시각·태그·개인 메모를 빠르게 기록하고, 개인 메모를 제외한 `.jsonl` 표시 파일로 PC에 넘길 수 있는 **Android 7.0+ ARM64 동반 앱**(`CzzEdit Mobile 0.1.0-alpha`)을 제공합니다.
@@ -228,7 +235,10 @@ CzzEdit/
 │     ├─ czzedit-capture/                치지직 VOD/LIVE 수집기
 │     ├─ czzedit-editor/                 편집 프로젝트/구간 모델
 │     └─ czzedit-server/                 로컬 HTTP 서버·적응형 메모리 예산 제어
-├─ packaging/macos/                      Swift WKWebView 런처·아이콘·DMG 빌드 스크립트
+├─ packaging/
+│  ├─ macos/                             Swift WKWebView 런처·아이콘·DMG 빌드 스크립트
+│  └─ windows/                           Windows 포터블 런처(`CzzEdit-Rust.cmd`)·안내문
+├─ .github/workflows/windows-build.yml   Windows x64 Rust 자동 빌드·테스트·Release 워크플로우
 ├─ releases/                             검증된 Android ARM64 APK 및 SHA256SUMS.txt
 ├─ Image/                                화면 미리보기·메모리 측정 이미지
 ├─ .venv/                                Python 가상환경 (설치 후 생성, Git 제외)

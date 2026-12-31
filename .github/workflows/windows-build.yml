@@ -1,0 +1,167 @@
+name: Windows Rust Build & Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'versions/v0.5-rust/**'
+      - 'shared/web/**'
+      - 'shared/macos/**'
+      - 'packaging/windows/**'
+      - '.github/workflows/windows-build.yml'
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional tag name to publish/update a GitHub Release, e.g. v0.5.2-alpha'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: versions/v0.5-rust
+
+      - name: Run Rust workspace tests on Windows
+        run: cargo test --manifest-path versions/v0.5-rust/Cargo.toml --workspace --locked
+
+      - name: Build Windows release binary (czzedit-server.exe)
+        run: |
+          $env:RUSTFLAGS = "--remap-path-prefix=$($env:USERPROFILE)=/build --remap-path-prefix=$($env:GITHUB_WORKSPACE)=/src"
+          cargo build --manifest-path versions/v0.5-rust/Cargo.toml --release --locked --bin czzedit-server
+
+      - name: Smoke-test czzedit-server.exe live
+        run: |
+          $exe = "versions\v0.5-rust\target\release\czzedit-server.exe"
+          $ws = Join-Path $env:RUNNER_TEMP "czzedit-smoke"
+          New-Item -ItemType Directory -Force -Path $ws | Out-Null
+          $proc = Start-Process -FilePath $exe -ArgumentList @("--workspace", $ws, "--web-dir", "shared\web", "--port", "18765") -PassThru -NoNewWindow
+          try {
+            $resp = $null
+            for ($i = 0; $i -lt 30; $i++) {
+              try {
+                $resp = Invoke-RestMethod -Uri "http://127.0.0.1:18765/api/health" -TimeoutSec 2
+                if ($resp.status -eq "ok") { break }
+              } catch {}
+              Start-Sleep -Milliseconds 500
+            }
+            if (-not $resp -or $resp.status -ne "ok") {
+              throw "Health check failed or timed out."
+            }
+            Write-Host "Health response: $($resp | ConvertTo-Json -Depth 5)"
+            if ($resp.performance_mode -ne "fast") {
+              throw "Expected performance_mode 'fast', got '$($resp.performance_mode)'"
+            }
+            if (-not $resp.host_spec -or $resp.host_spec.total_mem_mib -le 0 -or $resp.host_spec.avail_mem_mib -le 0) {
+              throw "Invalid host_spec memory values: $($resp.host_spec | ConvertTo-Json)"
+            }
+            $root = Invoke-WebRequest -Uri "http://127.0.0.1:18765/" -UseBasicParsing -TimeoutSec 5
+            if ($root.StatusCode -ne 200) {
+              throw "Expected HTTP 200 for '/', got $($root.StatusCode)"
+            }
+            Write-Host "Smoke test passed (HTTP 200, Windows RAM detected: total=$($resp.host_spec.total_mem_mib) MiB, avail=$($resp.host_spec.avail_mem_mib) MiB)."
+          } finally {
+            if ($proc -and -not $proc.HasExited) {
+              Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+              $proc.WaitForExit(5000) | Out-Null
+            }
+          }
+
+      - name: Assemble portable ZIP and SHA256SUMS
+        id: package
+        run: |
+          $tag = ""
+          if ("${{ github.ref }}".StartsWith("refs/tags/v")) {
+            $tag = "${{ github.ref_name }}"
+          } elseif ("${{ inputs.release_tag }}" -ne "") {
+            $tag = "${{ inputs.release_tag }}"
+          }
+          if ($tag -ne "") {
+            $ver = $tag.TrimStart("v")
+          } else {
+            $cargo = Get-Content -Raw "versions/v0.5-rust/Cargo.toml"
+            if ($cargo -match '(?m)^version\s*=\s*"([^"]+)"') {
+              $ver = $matches[1]
+            } else {
+              throw "Could not parse workspace version from Cargo.toml"
+            }
+          }
+          $pkgName = "CzzEdit-$ver-windows-x64"
+          $stage = Join-Path "dist" $pkgName
+          $zipName = "$pkgName.zip"
+          $zipPath = Join-Path "dist" $zipName
+          $sumPath = Join-Path "dist" "SHA256SUMS-windows.txt"
+
+          Remove-Item -Recurse -Force "dist" -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage "web") | Out-Null
+
+          Copy-Item "versions\v0.5-rust\target\release\czzedit-server.exe" (Join-Path $stage "czzedit-server.exe")
+          Copy-Item -Recurse "shared\web\*" (Join-Path $stage "web")
+          Copy-Item "packaging\windows\CzzEdit-Rust.cmd" (Join-Path $stage "CzzEdit-Rust.cmd")
+          Copy-Item "packaging\windows\README-WINDOWS.txt" (Join-Path $stage "README-WINDOWS.txt")
+          Copy-Item "LICENSE" (Join-Path $stage "LICENSE")
+          Copy-Item "shared\web\vendor\hls.LICENSE" (Join-Path $stage "hls.LICENSE")
+
+          Compress-Archive -Path $stage -DestinationPath $zipPath -Force
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $zipName" | Set-Content -Path $sumPath -Encoding ascii -NoNewline
+          Write-Host "Packaged $zipPath ($hash)"
+
+          "ZIP_PATH=$zipPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "SUM_PATH=$sumPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "ZIP_NAME=$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "VERSION=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Upload Windows portable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.ZIP_NAME }}
+          path: |
+            ${{ steps.package.outputs.ZIP_PATH }}
+            ${{ steps.package.outputs.SUM_PATH }}
+          retention-days: 30
+
+      - name: Publish or update GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.package.outputs.RELEASE_TAG }}"
+          $zip = "${{ steps.package.outputs.ZIP_PATH }}"
+          $sum = "${{ steps.package.outputs.SUM_PATH }}"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip $sum --clobber
+          } else {
+            $ghArgs = @("release", "create", $tag, $zip, $sum, "--title", "CzzEdit $tag", "--notes", "Automated Windows x64 Rust portable build (czzedit-server.exe + web UI + launcher).")
+            if ($tag -match "-(alpha|beta|rc)") {
+              $ghArgs += "--prerelease"
+            }
+            gh @ghArgs
+          }
