@@ -4,6 +4,9 @@
 
 ## 0.5.2-alpha / 0.4.0 공개 업데이트
 
+- **Android 동반 앱 APK 배포 (`releases/CzzEdit-Mobile-0.1.0-alpha-arm64.apk`, `21.7 MB`):** ARM64(`arm64-v8a`) Android 7.0+ 릴리스 빌드(AOT + stripped Rust `libczzedit_ffi.so`, 알파 테스트용 디버그 키 서명)와 [SHA256SUMS.txt](releases/SHA256SUMS.txt), [ANDROID_QUICKSTART.md](ANDROID_QUICKSTART.md)를 추가했습니다.
+  - 기본 동기화 기기 식별자에서 개인명을 제거(`mobile-device`)하고 `RUSTFLAGS --remap-path-prefix`를 적용해 APK 내부 `libapp.so`·`libczzedit_ffi.so` 내 개인 경로 문자열 **0건**을 확인했습니다.
+  - Rust 테스트 **6/6**, Flutter 단위·위젯 테스트 **3/3**, Android SDK 에뮬레이터(`Medium_Phone_API_36.1`) FFI 통합 테스트(`workspace_test.dart`) **`All tests passed!`**, 릴리스 APK 설치·콜드 실행 크래시 **0건**을 검증했습니다.
 - **Rust 네이티브 워크스페이스 추가 (`versions/v0.5-rust/`):** `czzedit-core`, `czzedit-detector`, `czzedit-capture`, `czzedit-editor`, `czzedit-server` 5개 크레이트를 포함하고 `sh run.sh --rust` 실행 경로를 추가했습니다.
 - **3단계 편집 후보 분류 & 온디맨드 근거 채팅:** `가장추천` / `추천` / `보류` 3단계 분류와 최소 구조적 가드를 적용했으며, 마커별 `markers/*.txt` 파일 생성을 제거하고 클릭 시 DB에서 바로 조회하는 뷰어로 교체했습니다.
 - **1·2단계 메모리·용량 최적화:** 서버 유휴 RSS `~36.4 → 7.97 MiB`(-78.1%), 타임라인 DB JSON `150.6 → 34.0 KiB`(-77.4%), 차트 API `925.8 → 1.9 KiB`(-99.8%), SQLite `pages` 정리 + `VACUUM`(`POST /api/maintenance/compact`)으로 라이브 DB `425.06 → 87.73 MiB`(-79.4%), 연결별 `cache_size=-1024`(1 MiB) 적용.

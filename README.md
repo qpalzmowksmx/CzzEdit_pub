@@ -8,7 +8,7 @@
 
 치지직 공식 서비스나 제휴 앱은 아닙니다. 수집에는 치지직 웹의 비공식 조회·읽기 연결을 사용하며, 서비스 변경이나 시청 제한에 따라 이용이 어려울 수 있습니다.
 
-[설치와 실행](#설치와-실행) · [Rust 엔진과 macOS 앱](#rust-네이티브-엔진-v052-alpha) · [메모리·성능 실측](#메모리성능-최적화-실측-v052-alpha) · [다시보기 사용법](#다시보기-사용법) · [생방송 사용법](#생방송-사용법) · [개인정보와 외부 전송](#개인정보와-외부-전송) · [문제 해결](#검증-범위와-문제-해결)
+[설치와 실행](#설치와-실행) · [Rust 엔진과 macOS 앱](#rust-네이티브-엔진-v052-alpha) · [Android 동반 앱](#android-동반-앱-apk) · [메모리·성능 실측](#메모리성능-최적화-실측-v052-alpha) · [다시보기 사용법](#다시보기-사용법) · [생방송 사용법](#생방송-사용법) · [개인정보와 외부 전송](#개인정보와-외부-전송) · [문제 해결](#검증-범위와-문제-해결)
 
 <!-- screenshots:start -->
 
@@ -114,6 +114,21 @@ sh packaging/macos/build_dmg.sh
 # 산출물: dist/CzzEdit-0.5.2-alpha-arm64.dmg
 ```
 
+## Android 동반 앱 (APK)
+
+오프라인 상태에서 회차 JSON을 열어 재생 시각·태그·개인 메모를 빠르게 기록하고, 개인 메모를 제외한 `.jsonl` 표시 파일로 PC에 넘길 수 있는 **Android 7.0+ ARM64 동반 앱**(`CzzEdit Mobile 0.1.0-alpha`)을 제공합니다.
+
+| 항목 | 정보 |
+|---|---|
+| 다운로드 | [CzzEdit-Mobile-0.1.0-alpha-arm64.apk](releases/CzzEdit-Mobile-0.1.0-alpha-arm64.apk) (**21.7 MB**, `arm64-v8a`) |
+| 무결성 체크섬 | [releases/SHA256SUMS.txt](releases/SHA256SUMS.txt) (`b4128d01...`) |
+| 사용 안내 | [ANDROID_QUICKSTART.md](ANDROID_QUICKSTART.md) |
+| 서명 | 알파 테스트용 Android 디버그 키 (릴리스 AOT + stripped Rust `libczzedit_ffi.so`) |
+| 검증 결과 | Rust `6/6` · Flutter `3/3` · Android SDK 에뮬레이터(`API 36.1`) FFI 통합 테스트 통과 · 콜드 실행 크래시 0건 |
+
+- Rust `libczzedit_ffi.so` 빌드 시 `RUSTFLAGS --remap-path-prefix`를 적용해 바이너리 내 개인 경로 문자열이 남지 않도록 점검했습니다.
+- 앱 내 개인 메모는 기기에만 보관되며 내보낸 `.jsonl` 파일에 포함되지 않습니다.
+
 ## 메모리·성능 최적화 실측 (`v0.5.2-alpha`)
 
 약 11시간 분량 다시보기(채팅 **80,111건**) 및 라이브 작업 DB 사본 기준 전/후 실측 결과입니다. 스트리밍·병렬 엔진 모두 기존 배치 분석 대비 마커 **94/94(100%) 동일**을 확인했습니다.
@@ -214,6 +229,7 @@ CzzEdit/
 │     ├─ czzedit-editor/                 편집 프로젝트/구간 모델
 │     └─ czzedit-server/                 로컬 HTTP 서버·적응형 메모리 예산 제어
 ├─ packaging/macos/                      Swift WKWebView 런처·아이콘·DMG 빌드 스크립트
+├─ releases/                             검증된 Android ARM64 APK 및 SHA256SUMS.txt
 ├─ Image/                                화면 미리보기·메모리 측정 이미지
 ├─ .venv/                                Python 가상환경 (설치 후 생성, Git 제외)
 └─ .czzedit/                             개인 작업 자료 (사용 후 생성, Git 제외)
@@ -255,6 +271,7 @@ TXT를 사용자가 대화형 AI에 직접 전달하는 방법과 요청문은 [
 | 문서 | 내용 |
 |---|---|
 | [구현 구조](ARCHITECTURE.md) | 수집·분석·저장 흐름과 복구 방식 |
+| [Android 동반 앱 안내](ANDROID_QUICKSTART.md) | APK 설치, 체크섬 확인, 오프라인 표시·PC 전달 흐름 |
 | [개인정보 처리 설명](PRIVACY.md) | 저장 필드, 가명 처리, 외부 연결 |
 | [TXT를 대화형 AI에 활용하기](read.md) | 파일 선택, 요청문, 긴 방송을 나누는 방법 |
 | [변경 및 검증 기록](RELEASE_NOTES.md) | 버전별 변경, 확인한 환경, 남은 검증 |
